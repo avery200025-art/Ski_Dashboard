@@ -187,8 +187,11 @@ Report: new `weekly_top3.qmd`. Top: the 3 picks as cards (resort, country,
 three scores, one line of "why", e.g. "48 cm fresh, no holidays in its
 markets"). Below: the full table, a snow-vs-crowd scatter plot with the top
 3 highlighted, the robustness check, and a "How the score works" section
-with every formula and reason above. Linked from `ski_report.qmd` / the
-home page. README updated with the weekly command.
+with every formula and reason above. **This page becomes the home page**
+(user's decision): `weekly_top3.html` is copied to `index.html`, with a link
+to the existing country report (`ski_report.html`), which stays as its own
+page. `weekly.py` ends by rendering and copying. README updated with the
+weekly command.
 
 ## Planned iterations (not v1)
 
