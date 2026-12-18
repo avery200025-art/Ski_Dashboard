@@ -1,0 +1,6 @@
+.venv/
+.claude/
+.quarto/
+__pycache__/
+*_files/
+.DS_Store

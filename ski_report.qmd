@@ -1,0 +1,255 @@
+---
+title: "Ski Resorts by Country"
+subtitle: "Scraped from Wikipedia, stored in SQLite, charted with Quarto"
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+    toc: true
+jupyter: python3
+---
+
+## Data source
+
+The table with id `mwQw` on Wikipedia's
+[List of ski areas and resorts](https://en.wikipedia.org/wiki/List_of_ski_areas_and_resorts)
+was scraped by `scrape.py` and loaded into the `ski_resorts` table in `ski.db`.
+
+```{python}
+import sqlite3
+import pandas as pd
+
+with sqlite3.connect("ski.db") as con:
+    df = pd.read_sql_query(
+        "SELECT country, resorts, slopes_km, ski_lifts "
+        "FROM ski_resorts ORDER BY resorts DESC",
+        con,
+    )
+
+df
+```
+
+## Number of ski resorts by country
+
+```{python}
+#| label: fig-resorts
+#| fig-cap: "Ski resorts per country"
+import matplotlib.pyplot as plt
+
+plot_df = df.sort_values("resorts")  # ascending so the largest bar is on top
+
+fig, ax = plt.subplots(figsize=(8, 9))
+ax.barh(plot_df["country"], plot_df["resorts"], color="#2a6fb0")
+ax.bar_label(ax.containers[0], padding=3, fontsize=8)
+ax.set_xlabel("Number of ski resorts")
+ax.spines[["top", "right"]].set_visible(False)
+ax.margins(x=0.08)
+plt.tight_layout()
+plt.show()
+```
+
+## Whistler Blackcomb
+
+Whistler Blackcomb, British Columbia, is one of the resorts counted in Canada's total above.
+
+### Mountain data
+
+Every labelled row of the summary box on
+[Wikipedia's Whistler Blackcomb page](https://en.wikipedia.org/wiki/Whistler_Blackcomb),
+scraped by `scrape_whistler.py` into the `whistler_facts` table.
+
+```{python}
+from IPython.display import Markdown
+
+with sqlite3.connect("ski.db") as con:
+    facts = pd.read_sql_query("SELECT item, value FROM whistler_facts", con)
+    canada = pd.read_sql_query("SELECT * FROM canada_resorts ORDER BY acres DESC", con)
+
+Markdown(facts.rename(columns={"item": "Item", "value": "Value"}).to_markdown(index=False))
+```
+
+### Trails and lifts
+
+```{python}
+#| label: fig-whistler
+#| fig-cap: "Whistler Blackcomb trails by difficulty and lifts by type"
+import re
+
+lookup = dict(zip(facts["item"], facts["value"]))
+trails = re.findall(r"(\d+) – (Easiest|More difficult|Most difficult|Expert)", lookup["Trails"])
+lifts = [m.groups() for part in lookup["Lift system"].split(";")[1:]
+         if (m := re.match(r"(\d+) (.+)", part.strip()))]
+
+fig, (a, b) = plt.subplots(2, 1, figsize=(8, 7))
+for ax, pairs, title in [(a, trails, "Trails by difficulty"), (b, lifts, "Lifts by type")]:
+    bars = ax.barh([name for _, name in pairs][::-1], [int(n) for n, _ in pairs][::-1], color="#2a6fb0")
+    ax.bar_label(bars, padding=3)
+    ax.set_title(title)
+    ax.set_xticks([])
+    ax.spines[["top", "right", "bottom"]].set_visible(False)
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-note}
+The source disagrees with itself. The difficulty counts add to 200, not the 241 trails listed.
+The lift types add to 36, not the 34 listed.
+:::
+
+### Compared with other Canadian resorts
+
+These figures were entered by hand from Wikipedia (`compare_data.py`).
+
+```{python}
+cols = {"resort": "Resort", "acres": "Acres", "trails": "Trails", "lifts": "Lifts",
+        "vertical_m": "Vertical (m)"}
+Markdown(canada[list(cols)].rename(columns=cols).to_markdown(index=False))
+```
+
+### Rankings and luxury
+
+- [SKI Magazine 2027, West](https://snowbrains.com/ski-magazine-top-50-resorts-north-america-2027/):
+  Whistler is 8th. Banff Sunshine is 1st and Lake Louise 2nd.
+- [Four Seasons Whistler](https://guide.michelin.com/us/en/hotels-stays/whistler/four-seasons-resort-whistler-7388):
+  two MICHELIN Keys.
+- SKI 2027 West categories: 1st for [lodging](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-lodging/)
+  and [après](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-apres-nightlife/),
+  2nd for [dining](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-dining/).\*
+- World Ski Awards 2026:
+  [Wedge Mountain Lodge & Spa](https://www.todocanada.ca/2026-world-ski-awards-these-are-canadas-award-winning-ski-getaways/)
+  named Canada's Best Ski Chalet.\*
+- [Canada's Best Ski Resort 2026](https://worldskiawards.com/award/canada-best-ski-resort/2026)
+  went to Lake Louise, not Whistler.
+
+\* From search-result summaries; confirm at the link before quoting.
+
+## The village
+
+- [Whistler Blackcomb](https://www.whistlerblackcomb.com/explore-the-resort/the-village/village-overview.aspx)
+  (the resort's own marketing) describes a **pedestrian-only village** with **200+ shops** and
+  more than **200 places to eat**.
+- [Destination Canada](https://travel.destinationcanada.com/en-us/things-to-do/whistler-village-guide),
+  a tourism body, also reports 200 shops and a pedestrian-only link between the village areas.
+  It gives a lower figure of 100 restaurants.
+- [Wikivoyage](https://en.wikivoyage.org/wiki/Whistler) notes that most lodging, restaurants,
+  bars, shops and both mountains' gondolas are in the village, and that morning gondola lines can be long.
+
+No ranking of ski villages on their own turned up, so this is description rather than a ranked result.
+
+## Verdict: is it the best choice?
+
+**Yes, if you want size, lifts, luxury and a lively village in one place.** It is not the best on every measure.
+
+| What matters | Does Whistler lead? | Evidence |
+|---|---|---|
+| Size, trails, lifts | Yes | Largest of the eight Canadian resorts compared above |
+| Village, lodging, après | Strong | 200+ shops; SKI 2027 West: 1st for lodging and après\* |
+| Condé Nast 2026 readers, Canada | Yes, barely | [Whistler 91, Banff Sunshine 90.91](https://www.byteseu.com/2431351/) (secondhand report) |
+| SKI 2027 readers, overall West | No | 8th, behind Banff Sunshine (1st) and Lake Louise (2nd) |
+| World Ski Awards 2026, Canada | No | Lake Louise won |
+| Quiet and exclusive | No | Busy; often over two million visitors a year |
+| Reliable snow at the base | Not assured | Reviewers report rain low on the mountain |
+
+**Choose something else** if avoiding crowds matters most, or if reader ratings of the skiing
+matter more than size and village life (look at Banff Sunshine).
+
+\* From a search-result summary; confirm at the
+[SKI lodging list](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-lodging/) before quoting.
+
+## Average temperature by month
+
+Whole-country averages for 1991–2020 (ERA5, from the
+[World Bank Climate Change Knowledge Portal](https://climateknowledgeportal.worldbank.org/)),
+loaded into the `country_temps` table by `load_temps.py`. They are not temperatures at ski areas.
+
+With 31 countries some colors look alike, so **hover a line to see its country**.
+Click a name in the legend to hide it, or double-click to show only that one.
+
+```{python}
+#| label: fig-temps
+#| fig-cap: "Average monthly temperature by country, 1991–2020"
+import plotly.express as px
+
+with sqlite3.connect("ski.db") as con:
+    temps = pd.read_sql_query(
+        "SELECT country, month_num, month, avg_temp_f FROM country_temps "
+        "ORDER BY country, month_num", con)
+temps["Month"] = temps["month"].str[:3]
+
+fig = px.line(
+    temps, x="Month", y="avg_temp_f", color="country", markers=True,
+    color_discrete_sequence=px.colors.qualitative.Dark24 + px.colors.qualitative.Set2,
+    labels={"avg_temp_f": "Average temperature (°F)", "country": "Country"},
+)
+fig.update_traces(line_width=2, marker_size=5, hovertemplate="%{fullData.name}<br>%{x}: %{y:.1f} °F<extra></extra>")
+fig.update_layout(height=700, template="plotly_white", hovermode="closest")
+fig.show()
+```
+
+## World map of ski countries
+
+Colored countries have at least one ski area listed on Wikipedia. **Hover over a country** for its
+ski figures and average temperature (°F) for each month.
+
+- **Blue:** a resort count is available (darker means more resorts).
+- **Orange:** listed as having a ski area, but with no count in the source table.
+- **Gray:** no ski area listed.
+
+The source gives resorts and kilometres of slopes, not a number of individual slopes.
+Some listings may be indoor, closed or very small. The map needs an internet connection to draw.
+
+```{python}
+#| label: fig-map
+#| fig-cap: "Ski resorts and monthly temperatures by country"
+import plotly.graph_objects as go
+
+with sqlite3.connect("ski.db") as con:
+    world = pd.read_sql_query("SELECT * FROM world_ski ORDER BY country", con)
+    wt = pd.read_sql_query("SELECT country, month_num, avg_temp_f FROM world_temps", con)
+
+months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+wide = wt.pivot(index="country", columns="month_num", values="avg_temp_f")
+wide.columns = [months[m - 1] for m in wide.columns]
+world = world.join(wide, on="country")
+
+def show(v):
+    return "not available" if pd.isna(v) else f"{v:,.0f}"
+
+def hover(r):
+    temps = [f"{m} {show(r[m])}" for m in months]
+    return (f"<b>{r.country}</b><br>Ski resorts: {show(r.resorts)}<br>"
+            f"Slopes (km): {show(r.slopes_km)}<br>Average °F:<br>"
+            + "<br>".join("   ".join(temps[i:i + 4]) for i in range(0, 12, 4)))
+
+world["hover"] = world.apply(hover, axis=1)
+counted = world[world.resorts.notna()]
+uncounted = world[world.resorts.isna()]
+
+fig = go.Figure()
+fig.add_choropleth(locations=counted.iso3, z=counted.resorts, text=counted.hover,
+                   colorscale=[[0, "#b7d3f6"], [1, "#0d366b"]], colorbar_title="Resorts",
+                   hovertemplate="%{text}<extra></extra>")
+fig.add_choropleth(locations=uncounted.iso3, z=[1] * len(uncounted), text=uncounted.hover,
+                   colorscale=[[0, "#eb6834"], [1, "#eb6834"]], showscale=False,
+                   hovertemplate="%{text}<extra></extra>")
+fig.update_geos(resolution=50, showcountries=True, countrycolor="white",
+                showland=True, landcolor="#e1e0d9", projection_type="natural earth")
+fig.update_layout(height=520, margin=dict(l=0, r=0, t=0, b=0))
+fig.show()
+```
+
+### Same figures as a table
+
+Temperatures are whole-country averages in °F for 1991–2020.
+
+::: {style="overflow-x: auto; font-size: 0.75em;"}
+```{python}
+table = world[["country", "resorts", "slopes_km"] + months].copy()
+for col in ["resorts", "slopes_km"]:
+    table[col] = table[col].map(lambda v: "–" if pd.isna(v) else f"{v:,.0f}")
+for col in months:
+    table[col] = table[col].map(lambda v: "–" if pd.isna(v) else f"{v:.0f}")
+table = table.rename(columns={"country": "Country", "resorts": "Resorts", "slopes_km": "Slopes (km)"})
+Markdown(table.to_markdown(index=False, disable_numparse=True))
+```
+:::

@@ -1,0 +1,99 @@
+---
+title: "Go to Whistler Blackcomb"
+subtitle: "The case for a big, luxury ski trip just outside the US (data gathered December 8, 2026)"
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+    code-summary: "Show code"
+jupyter: python3
+---
+
+## The answer
+
+**Whistler Blackcomb, British Columbia.** It is the biggest of the Canadian resorts compared here
+by a wide margin, and it has high-end places to stay. Wikipedia puts the village 137 km from
+Vancouver International Airport.
+
+- **8,171 acres**, 1.9 times the next largest (Sun Peaks, 4,270)
+- **241 trails**, 1.7 times the next most (Lake Louise, 145)
+- **36 lifts**, more than double the next most (Big White, 16)
+
+## Size comparison
+
+```{python}
+#| echo: true
+import sqlite3
+import pandas as pd
+import matplotlib.pyplot as plt
+
+with sqlite3.connect("ski.db") as con:
+    df = pd.read_sql_query("SELECT * FROM canada_resorts ORDER BY acres DESC", con)
+
+fig, axes = plt.subplots(1, 3, figsize=(10, 4.5), sharey=True)
+order = df.iloc[::-1]
+colors = ["#d1495b" if r == "Whistler Blackcomb" else "#9aa5b1" for r in order.resort]
+for ax, col, title in zip(axes, ["acres", "trails", "lifts"], ["Skiable acres", "Trails", "Lifts"]):
+    bars = ax.barh(order.resort, order[col], color=colors)
+    ax.bar_label(bars, fmt="{:,.0f}", padding=2, fontsize=8)
+    ax.set_title(title)
+    ax.set_xticks([])
+    ax.margins(x=0.2)
+    ax.spines[["top", "right", "bottom"]].set_visible(False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+table = df.rename(columns={"resort": "Resort", "province": "Province", "acres": "Acres",
+    "trails": "Trails", "lifts": "Lifts", "vertical_m": "Vertical (m)",
+    "ski_rank_2027": "SKI 2027 West rank"})
+table["SKI 2027 West rank"] = table["SKI 2027 West rank"].map(lambda v: "not in top 30" if pd.isna(v) else str(int(v)))
+table.loc[table.Province == "QC", "SKI 2027 West rank"] = "not in East top 20"
+table.style.hide(axis="index").format({"Acres": "{:,}", "Vertical (m)": "{:,}"})
+```
+
+## Luxury
+
+- **Four Seasons Resort and Residences Whistler** holds
+  [two MICHELIN Keys](https://guide.michelin.com/us/en/hotels-stays/whistler/four-seasons-resort-whistler-7388)
+  ("an exceptional stay").
+- **SKI Magazine 2027 readers** ranked Whistler first in the West for
+  [lodging](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-lodging/) and
+  [après and nightlife](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-apres-nightlife/),
+  and second for [dining](https://www.skimag.com/ski-resort-life/resort-guide-2027/top-10-west-dining/).\*
+- **World Ski Awards 2026:** [Wedge Mountain Lodge & Spa](https://www.todocanada.ca/2026-world-ski-awards-these-are-canadas-award-winning-ski-getaways/),
+  in Whistler, was named Canada's Best Ski Chalet.\*
+
+\* Taken from search-result summaries; open the link to confirm before quoting.
+
+## What the other side will say
+
+| Objection | Honest answer |
+|---|---|
+| Banff Sunshine and Lake Louise rank higher | True. In [SKI's 2027 reader ranking](https://snowbrains.com/ski-magazine-top-50-resorts-north-america-2027/) they are 1st and 2nd in the West; Whistler is 8th. |
+| Lake Louise is "Canada's Best Ski Resort" | True, per the [2026 World Ski Awards](https://worldskiawards.com/award/canada-best-ski-resort/2026), a voted award. |
+| Revelstoke has more vertical | True: 1,713 m against 1,565 m. It has far less terrain and 5 lifts. |
+| It isn't exclusive | Correct. It is luxurious but busy: Wikipedia says attendance often passes two million a year. |
+| Crowds and price | Expect both, especially at holidays. |
+
+**Bottom line:** if the priority is the most mountain plus a luxury base, choose Whistler.
+If it is the highest reader rating, choose Banff Sunshine.
+
+## Sources and caveats
+
+Size figures come from English Wikipedia:
+[Whistler Blackcomb](https://en.wikipedia.org/wiki/Whistler_Blackcomb),
+[Sun Peaks](https://en.wikipedia.org/wiki/Sun_Peaks_Resort),
+[Lake Louise](https://en.wikipedia.org/wiki/Lake_Louise_Ski_Resort),
+[Kicking Horse](https://en.wikipedia.org/wiki/Kicking_Horse_Resort),
+[Banff Sunshine](https://en.wikipedia.org/wiki/Banff_Sunshine),
+[Revelstoke](https://en.wikipedia.org/wiki/Revelstoke_Mountain_Resort),
+[Big White](https://en.wikipedia.org/wiki/Big_White_Ski_Resort),
+[Mont Tremblant](https://en.wikipedia.org/wiki/Mont_Tremblant_Resort).
+
+- Lift counts vary by source and by what is counted. Whistler's article headlines 34 but its
+  breakdown adds to 36. Lake Louise's says 10 but adds to 13. The breakdown totals are used. Totals include small surface lifts, and Big White's includes 2 tubing lifts.
+- Some Wikipedia figures are years old (Revelstoke lists only 40 trails). Check resort sites
+  before booking.
+- This compares eight well-known Canadian resorts, not every one.
