@@ -6,7 +6,7 @@ For the 7 days before week_start: total snowfall (cm), mean daily high (C), and
 the mean snow depth on the last day (cm). Run load_resorts.py first.
 """
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean
 
@@ -17,6 +17,9 @@ from weeks import snow_window, week_start
 
 DB_PATH = Path(__file__).with_name("ski.db")
 URL = "https://api.open-meteo.com/v1/forecast"
+# Weeks older than the forecast API keeps (about 3 months) come from its archive.
+HISTORICAL_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+RECENT_DAYS = 60
 FIELDS = ("fresh_cm", "depth_cm", "mean_high_c")
 
 
@@ -43,15 +46,21 @@ def parse(payload: dict, ws: date) -> dict:
     }
 
 
+def today() -> date:
+    return date.today()
+
+
 def fetch(resort: dict, ws: date) -> dict:
+    start, end = snow_window(ws)
+    url = URL if start >= today() - timedelta(days=RECENT_DAYS) else HISTORICAL_URL
     params = {
         "latitude": resort["lat"], "longitude": resort["lon"],
         "elevation": resort["elevation_m"],
         "daily": "snowfall_sum,temperature_2m_max", "hourly": "snow_depth",
-        "past_days": 14, "forecast_days": 1, "timezone": "auto",
+        "start_date": start.isoformat(), "end_date": end.isoformat(), "timezone": "auto",
     }
     try:
-        resp = requests.get(URL, params=params, timeout=30)
+        resp = requests.get(url, params=params, timeout=30)
         resp.raise_for_status()
         return parse(resp.json(), ws)
     except (requests.RequestException, KeyError, ValueError) as err:
@@ -74,7 +83,11 @@ def main(ws: date, db: Path = DB_PATH) -> int:
                    fresh_cm REAL, depth_cm REAL, mean_high_c REAL, snow_score REAL,
                    PRIMARY KEY (week_start, resort))"""
         )
-        con.executemany("INSERT OR REPLACE INTO weekly_snow VALUES (?, ?, ?, ?, ?, ?)", rows)
+        # A failed re-run must not wipe data saved by an earlier, successful run.
+        con.executemany("INSERT OR REPLACE INTO weekly_snow VALUES (?, ?, ?, ?, ?, ?)",
+                        [r for r in rows if r[5] is not None])
+        con.executemany("INSERT OR IGNORE INTO weekly_snow VALUES (?, ?, ?, ?, ?, ?)",
+                        [r for r in rows if r[5] is None])
     n = sum(1 for row in rows if row[5] is not None)
     print(f"Snow: {n}/{len(rows)} resorts with data for week {ws}")
     return n

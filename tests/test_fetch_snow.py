@@ -32,7 +32,33 @@ def test_fetch_sends_elevation_and_window(monkeypatch):
     fetch_snow.fetch(resort, WS)
     assert seen["url"] == fetch_snow.URL
     assert (seen["latitude"], seen["longitude"], seen["elevation"]) == (42.86, 140.70, 1000)
-    assert seen["past_days"] == 14 and "snow_depth" in seen["hourly"]
+    assert (seen["start_date"], seen["end_date"]) == ("2026-12-07", "2026-12-13")
+    assert "past_days" not in seen and "snow_depth" in seen["hourly"]
+
+
+def test_old_week_uses_historical_api(monkeypatch):
+    seen = {}
+    def fake_get(url, params=None, **kw):
+        seen.update(params, url=url)
+        return FakeResponse(SAMPLE)
+    monkeypatch.setattr("requests.get", fake_get)
+    monkeypatch.setattr(fetch_snow, "today", lambda: date(2027, 6, 1))
+    fetch_snow.fetch({"lat": 1, "lon": 2, "elevation_m": 3, "resort": "X"}, WS)
+    assert seen["url"] == fetch_snow.HISTORICAL_URL
+
+
+def test_failed_rerun_keeps_saved_data(tmp_path, monkeypatch):
+    db = tmp_path / "ski.db"
+    load_resorts.main(db)
+    monkeypatch.setattr("requests.get", lambda url, params=None, **kw: FakeResponse(SAMPLE))
+    fetch_snow.main(WS, db)
+    def down(url, params=None, **kw):
+        raise requests.ConnectionError("down")
+    monkeypatch.setattr("requests.get", down)
+    assert fetch_snow.main(WS, db) == 0
+    with sqlite3.connect(db) as con:
+        kept = con.execute("SELECT snow_score FROM weekly_snow WHERE resort='Niseko United'").fetchone()[0]
+    assert kept == 98.0
 
 
 def test_main_one_failure_does_not_stop_run(tmp_path, monkeypatch):

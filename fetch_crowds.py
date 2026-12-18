@@ -93,7 +93,12 @@ def views(title: str, start: date, end: date):
     try:
         resp = requests.get(url, headers=HEADERS, timeout=30)
         resp.raise_for_status()
-        return sum(item["views"] for item in resp.json()["items"])
+        items = resp.json()["items"]
+        days = (end - start).days + 1
+        if len(items) < days:  # Wikimedia publishes daily data with a lag
+            print(f"Warning: only {len(items)}/{days} days of pageviews for {title}")
+            return None
+        return sum(item["views"] for item in items)
     except (requests.RequestException, ValueError, KeyError, TypeError) as err:
         print(f"Warning: no pageviews for {title}: {err}")
         return None
@@ -126,7 +131,11 @@ def main(ws: date, db: Path = DB_PATH) -> int:
                    views_baseline REAL, interest_score REAL, crowd_score REAL,
                    PRIMARY KEY (week_start, resort))"""
         )
-        con.executemany("INSERT OR REPLACE INTO weekly_crowd VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        # A failed re-run must not wipe data saved by an earlier, successful run.
+        con.executemany("INSERT OR REPLACE INTO weekly_crowd VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        [r for r in rows if r[7] is not None])
+        con.executemany("INSERT OR IGNORE INTO weekly_crowd VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        [r for r in rows if r[7] is None])
     if no_views:
         print(f"Warning: no pageviews for {', '.join(no_views)}; "
               "check wiki_title in data/resorts.csv")

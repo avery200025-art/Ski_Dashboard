@@ -40,3 +40,22 @@ def test_main_writes_crowd_rows(tmp_path, monkeypatch):
     assert rows["Thredbo"]["crowd_score"] is None and rows["Thredbo"]["holiday_score"] == 100
     assert any("PublicHolidays/2026/" in c[0] for c in api.calls)
     assert any("PublicHolidays/2027/" in c[0] for c in api.calls)
+
+
+def test_views_short_window_is_none(monkeypatch):
+    from api_samples import FakeResponse, pageviews
+    six_days = pageviews("Niseko", date(2026, 12, 21), [100] * 6)
+    monkeypatch.setattr("requests.get", lambda url, **kw: FakeResponse(six_days))
+    assert fetch_crowds.views("Niseko", date(2026, 12, 21), date(2026, 12, 27)) is None
+
+
+def test_failed_rerun_keeps_saved_crowd(tmp_path, monkeypatch):
+    db = tmp_path / "ski.db"
+    load_resorts.main(db)
+    monkeypatch.setattr("requests.get", FakeAPI(WS))
+    fetch_crowds.main(WS, db)
+    monkeypatch.setattr("requests.get", FakeAPI(WS, fail={"Niseko"}))
+    fetch_crowds.main(WS, db)
+    with sqlite3.connect(db) as con:
+        kept = con.execute("SELECT crowd_score FROM weekly_crowd WHERE resort='Niseko United'").fetchone()[0]
+    assert kept is not None
