@@ -1,0 +1,75 @@
+name: Build and deploy to Netlify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Every Monday at 11:00 UTC (6 AM New York time in winter, 7 AM in summer)
+    - cron: "0 11 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: netlify-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+
+      # Pull fresh data into ski.db. If a source is down the job stops here
+      # and the live site keeps its last good version.
+      - name: Refresh data
+        run: |
+          python scrape.py
+          python scrape_whistler.py
+          python compare_data.py
+          python load_temps.py
+          python load_world.py
+
+      - name: Render reports
+        run: |
+          quarto render ski_report.qmd
+          quarto render whistler_case.qmd
+
+      - name: Collect site files
+        run: |
+          mkdir -p _site
+          cp ski_report.html _site/index.html
+          cp ski_report.html whistler_case.html _site/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site
+
+      # Pull requests only build and check the site; they never deploy.
+      - name: Deploy to Netlify
+        if: github.event_name != 'pull_request'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::error::Add NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          npx --yes netlify-cli@27 deploy --dir=_site --prod \
+            --message "GitHub Actions ${{ github.event_name }} ${{ github.sha }}"
