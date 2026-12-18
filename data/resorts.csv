@@ -1,0 +1,26 @@
+resort,country,lat,lon,elevation_m,wiki_title,markets
+Whistler Blackcomb,Canada,50.115,-122.949,1500,Whistler Blackcomb,CA;US;GB;AU
+Banff Sunshine,Canada,51.078,-115.773,2200,Sunshine Village,CA;US;GB
+Revelstoke,Canada,50.958,-118.163,1400,Revelstoke Mountain Resort,CA;US;GB;AU
+Vail,United States,39.606,-106.355,3000,Vail Ski Resort,US;GB;BR
+Aspen Mountain,United States,39.186,-106.818,3000,Aspen Mountain (ski area),US;BR;GB
+Jackson Hole,United States,43.588,-110.828,2500,Jackson Hole Mountain Resort,US
+Park City,United States,40.651,-111.508,2600,Park City Mountain Resort,US;CA
+Mammoth Mountain,United States,37.631,-119.033,2900,Mammoth Mountain,US
+Zermatt,Switzerland,45.983,7.730,2900,Zermatt,CH;DE;GB;US
+Verbier,Switzerland,46.096,7.228,2200,Verbier,CH;GB;FR
+St. Moritz,Switzerland,46.498,9.839,2400,St. Moritz,CH;DE;IT;GB
+Chamonix,France,45.924,6.869,2000,Chamonix,FR;GB;US
+Courchevel,France,45.415,6.634,2000,Courchevel,FR;GB;CH
+Val d'Isère,France,45.448,6.980,2300,Val-d'Isère,FR;GB;NL
+St. Anton,Austria,47.129,10.268,2000,St. Anton am Arlberg,AT;DE;GB;NL
+Kitzbühel,Austria,47.446,12.392,1300,Kitzbühel,AT;DE;GB;NL
+Cortina d'Ampezzo,Italy,46.537,12.136,1900,Cortina d'Ampezzo,IT;DE;AT
+Niseko United,Japan,42.86,140.70,1000,Niseko,JP;AU;CN
+Hakuba Valley,Japan,36.698,137.832,1200,"Hakuba, Nagano",JP;AU;CN
+Portillo,Chile,-32.835,-70.130,2900,"Portillo, Chile",CL;BR;AR;US
+Valle Nevado,Chile,-33.357,-70.249,3200,Valle Nevado,CL;BR
+Cerro Catedral,Argentina,-41.168,-71.440,1600,Cerro Catedral,AR;BR;CL
+The Remarkables,New Zealand,-45.054,168.814,1800,The Remarkables,NZ;AU
+Thredbo,Australia,-36.505,148.306,1700,Thredbo,AU
+Perisher,Australia,-36.406,148.411,1850,Perisher Ski Resort,AU
