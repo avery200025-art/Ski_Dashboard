@@ -3,7 +3,13 @@ import pytest
 import fetch_crowds, fetch_snow, load_resorts, score
 from api_samples import FakeAPI
 
-WEEK = date(2027, 3, 1)  # no peak period for JP, AU, CN or US markets
+WEEK = date(2027, 3, 1)
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    """fetch_crowds pauses between Wikimedia calls; tests don't need to wait."""
+    monkeypatch.setattr(fetch_crowds.time, "sleep", lambda s: None)  # no peak period for JP, AU, CN or US markets
 
 
 @pytest.fixture

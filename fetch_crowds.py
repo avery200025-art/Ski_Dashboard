@@ -12,6 +12,7 @@ week, else 0. Run load_resorts.py first.
 """
 import csv
 import sqlite3
+import time
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote
@@ -91,7 +92,11 @@ def views(title: str, start: date, end: date):
     url = PAGEVIEWS.format(title=quote(title.replace(" ", "_"), safe=""),
                            start=start.strftime("%Y%m%d"), end=end.strftime("%Y%m%d"))
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=30)
+        for attempt in range(4):  # Wikimedia rate-limits bursts with 429: back off and retry
+            time.sleep(0.5 if attempt == 0 else 5 * 2 ** attempt)
+            resp = requests.get(url, headers=HEADERS, timeout=30)
+            if resp.status_code != 429:
+                break
         resp.raise_for_status()
         items = resp.json()["items"]
         days = (end - start).days + 1

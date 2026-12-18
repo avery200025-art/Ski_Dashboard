@@ -59,3 +59,12 @@ def test_failed_rerun_keeps_saved_crowd(tmp_path, monkeypatch):
     with sqlite3.connect(db) as con:
         kept = con.execute("SELECT crowd_score FROM weekly_crowd WHERE resort='Niseko United'").fetchone()[0]
     assert kept is not None
+
+
+def test_views_retries_after_rate_limit(monkeypatch):
+    from api_samples import FakeResponse, pageviews
+    replies = [FakeResponse({"title": "Too many requests"}, 429),
+               FakeResponse(pageviews("Niseko", date(2026, 12, 21), [100] * 7))]
+    monkeypatch.setattr("requests.get", lambda url, **kw: replies.pop(0))
+    monkeypatch.setattr(fetch_crowds.time, "sleep", lambda s: None)
+    assert fetch_crowds.views("Niseko", date(2026, 12, 21), date(2026, 12, 27)) == 700
