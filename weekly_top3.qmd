@@ -1,0 +1,228 @@
+---
+title: "Top 3 places to ski this week"
+subtitle: "Good snow, few people: a weekly pick from 25 resorts worldwide"
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+    toc: true
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import sqlite3
+from datetime import date, timedelta
+from html import escape
+
+import pandas as pd
+
+from score import (CLOSED_BELOW_CM, METHOD_VERSION, W_CROWD, W_SNOW,
+                   robustness, stable, why)
+
+with sqlite3.connect("ski.db") as con:
+    week = con.execute(
+        "SELECT MAX(week_start) FROM weekly_scores WHERE method_version = ?",
+        (METHOD_VERSION,),
+    ).fetchone()[0]
+    scores = pd.read_sql_query(
+        """SELECT w.rank, w.resort, r.country, w.combined, w.snow, w.crowd,
+                  w.closed, w.no_data, s.fresh_cm, s.depth_cm, s.mean_high_c,
+                  c.holiday_score, c.holiday_reason, c.views_7d, c.views_baseline
+           FROM weekly_scores w
+           JOIN resorts r ON r.resort = w.resort
+           LEFT JOIN weekly_snow s ON s.resort = w.resort AND s.week_start = w.week_start
+           LEFT JOIN weekly_crowd c ON c.resort = w.resort AND c.week_start = w.week_start
+           WHERE w.week_start = ? AND w.method_version = ?
+           ORDER BY w.rank IS NULL, w.rank, w.resort""",
+        con, params=(week, METHOD_VERSION),
+    )
+    history = pd.read_sql_query(
+        """SELECT week_start, method_version, rank, resort FROM weekly_scores
+           WHERE rank <= 3 ORDER BY week_start DESC, method_version, rank""",
+        con,
+    )
+
+scores["closed"] = scores["closed"].astype(bool)
+scores["no_data"] = scores["no_data"].astype(bool)
+top3 = scores[scores["rank"] <= 3].sort_values("rank").reset_index(drop=True)
+week_end = (date.fromisoformat(week) + timedelta(days=6)).isoformat()
+```
+
+```{python}
+#| echo: false
+#| output: asis
+print(f"Week of **{week}** to **{week_end}** (method {METHOD_VERSION}). "
+      "Also see [Ski resorts by country](ski_report.html).\n")
+```
+
+## This week's picks
+
+```{python}
+#| echo: false
+#| output: asis
+def fmt(x, digits=0):
+    return "–" if pd.isna(x) else f"{x:.{digits}f}"
+
+
+if top3.empty:
+    print("No resort qualifies this week.\n")
+else:
+    cards = []
+    for _, row in top3.iterrows():
+        cards.append(
+            '<div style="flex:1;min-width:200px;border:1px solid #ddd;border-radius:8px;'
+            'padding:12px 16px">'
+            f'<div style="font-size:0.9em;color:#666">#{int(row["rank"])} · {escape(row["country"])}</div>'
+            f'<div style="font-size:1.4em;font-weight:600">{escape(row["resort"])}</div>'
+            f'<div style="font-size:2em;font-weight:700;color:#2a6fb0">{fmt(row["combined"])}</div>'
+            f'<div>Snow {fmt(row["snow"])} · Crowd {fmt(row["crowd"])}</div>'
+            f'<div style="font-size:0.9em;color:#444;margin-top:6px">{escape(why(row))}</div>'
+            "</div>"
+        )
+    print('<div style="display:flex;gap:12px;flex-wrap:wrap">' + "".join(cards) + "</div>\n")
+    if len(top3) < 3:
+        print(f"\nOnly {len(top3)} resort(s) qualified this week; the rest are closed "
+              "or missing data.\n")
+```
+
+Combined score (0–100, higher is better) = 0.6 × snow + 0.4 × (100 − crowd).
+
+## All resorts
+
+```{python}
+#| echo: false
+#| output: asis
+head = ["Rank", "Resort", "Country", "Combined", "Snow", "Crowd", "Fresh cm",
+        "Base cm", "Mean high °C", "Holidays"]
+lines = ["<table class='table table-sm'><thead><tr>"
+         + "".join(f"<th>{h}</th>" for h in head) + "</tr></thead><tbody>"]
+for _, row in scores.iterrows():
+    if row["no_data"]:
+        rank, style = "no data", ' style="color:#999"'
+    elif row["closed"]:
+        rank, style = "closed", ' style="color:#999"'
+    else:
+        rank, style = str(int(row["rank"])), ""
+    holidays = row["holiday_reason"] if isinstance(row["holiday_reason"], str) else ""
+    cells = [rank, escape(row["resort"]), escape(row["country"]), fmt(row["combined"], 1),
+             fmt(row["snow"], 1), fmt(row["crowd"], 1), fmt(row["fresh_cm"]),
+             fmt(row["depth_cm"]), fmt(row["mean_high_c"], 1), escape(holidays or "none")]
+    lines.append(f"<tr{style}>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+lines.append("</tbody></table>")
+print("\n".join(lines) + "\n")
+```
+
+## Snow against crowds
+
+```{python}
+#| fig-cap: "Each dot is a resort. Up and to the right is better: more snow, fewer people."
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(8, 5))
+plotted = scores[~scores["no_data"]]
+out = plotted[plotted["closed"]]
+live = plotted[~plotted["closed"] & ~(plotted["rank"] <= 3)]
+ax.scatter(out["snow"], out["crowd"], color="#bbbbbb", label="closed")
+ax.scatter(live["snow"], live["crowd"], color="#2a6fb0", label="open")
+ax.scatter(top3["snow"], top3["crowd"], color="#e07b00", s=90, label="top 3")
+for _, row in top3.iterrows():
+    ax.annotate(row["resort"], (row["snow"], row["crowd"]),
+                textcoords="offset points", xytext=(6, 6))
+ax.set_xlabel("Snow score (higher is better)")
+ax.set_ylabel("Crowd score (lower is better)")
+ax.invert_yaxis()
+ax.legend(loc="lower left")
+plt.show()
+```
+
+## Does the pick depend on the weights?
+
+```{python}
+#| echo: false
+#| output: asis
+checks = robustness(scores.rename(columns={"snow": "snow_score", "crowd": "crowd_score"}))
+print("| Method | #1 | #2 | #3 |\n|---|---|---|---|")
+for label, picks in checks.items():
+    cells = (picks + ["–"] * 3)[:3]
+    print(f"| {label} | " + " | ".join(cells) + " |")
+always = stable(checks)
+print()
+if always and all(checks.values()):
+    print(f"Top 3 under every method: **{', '.join(always)}**.\n")
+else:
+    print("No resort is top 3 under every method.\n")
+```
+
+## Past picks
+
+```{python}
+#| echo: false
+#| output: asis
+if history.empty:
+    print("No history yet.\n")
+else:
+    table = history.pivot_table(index=["week_start", "method_version"], columns="rank",
+                                values="resort", aggfunc="first").reset_index()
+    table = table.sort_values("week_start", ascending=False)
+    print("| Week | Method | #1 | #2 | #3 |\n|---|---|---|---|---|")
+    for _, row in table.iterrows():
+        picks = [row.get(k, "–") if isinstance(row.get(k), str) else "–" for k in (1, 2, 3)]
+        print(f"| {row['week_start']} | {row['method_version']} | " + " | ".join(picks) + " |")
+    print()
+```
+
+## How the score works
+
+The score combines two separate measures, each from 0 to 100. They are shown
+side by side so you can see why a resort made the list, and combined only to
+set the order.
+
+### Snow quality (higher is better)
+
+From the [Open-Meteo](https://open-meteo.com/) weather model, at each resort's
+mid-mountain elevation (models average over a grid cell that can sit far below
+the slopes, and Open-Meteo corrects temperature and snow for a real elevation).
+Measured over the 7 days before the week starts.
+
+- **Fresh snow** = min(cm / 50, 1) × 100. 50 cm in a week is an excellent week;
+  more doesn't change the ranking.
+- **Base depth** = min(cm / 150, 1) × 100. 150 cm covers almost all terrain.
+- **Cold** = 100 when the average daily high is −2 °C or colder, 0 at +5 °C or
+  warmer, linear in between. Warm weeks mean slush or ice.
+- **Snow = 0.5 × fresh + 0.3 × base + 0.2 × cold.** Fresh snow weighs most
+  because it is what makes a given week great; base depth says whether the
+  mountain is skiable at all; cold keeps the snow good.
+
+A resort with less than 30 cm of base is **closed** and can't make the top 3.
+
+### Crowds (lower is better)
+
+Real hotel and flight prices aren't available for free (Amadeus closed its free
+travel API in 2026), so crowds are estimated from two free signals:
+
+- **Holiday pressure**: 100 if the week overlaps a peak holiday period
+  (Christmas–New Year, US Presidents' week, European February breaks, Lunar New
+  Year, Southern Hemisphere July school holidays, and so on) in any of the
+  countries the resort's visitors mainly come from; otherwise 50 if any of those
+  countries has a national public holiday that week
+  ([Nager.Date](https://date.nager.at/)); otherwise 0.
+- **Interest above normal**: the resort's English Wikipedia views over the last
+  7 days, divided by its average weekly views over the same 5 weeks one year
+  earlier. Interest = min(ratio × 50, 100), so a normal week scores 50 and double
+  the usual interest scores 100. Comparing each resort with itself, in the same
+  season, means famous resorts don't look busy just for being famous, and every
+  resort doesn't look busy just because it's winter.
+- **Crowd = 0.6 × holiday + 0.4 × interest.** Holidays weigh more because they
+  are a direct cause of crowds; page views are a noisier sign of intent.
+
+### Combined
+
+**Combined = 0.6 × snow + 0.4 × (100 − crowd)**, from 0 to 100, higher is
+better. Snow weighs more because it is the reason to go at all; crowds decide
+which good-snow resort is best. Ties go to the higher snow score. The table
+above checks whether the top 3 holds up under other weights and under a simple
+rank average.
+
+A resort with missing snow or crowd data shows **no data** and is left out of
+the ranking for that week.
