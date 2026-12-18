@@ -28,3 +28,10 @@ def open_meteo(end: date, snowfall_cm, tmax_c, depth_m) -> dict:
         "hourly": {"time": [f"{d.isoformat()}T{h:02d}:00" for d in days for h in range(24)],
                    "snow_depth": [v for v in depth_m for _ in range(24)]},
     }
+
+
+def nager(code: str, holidays: list[tuple[str, str, bool]]) -> list[dict]:
+    """GET /api/v3/PublicHolidays/{year}/{code}: (iso date, English name, global)."""
+    return [{"date": d, "localName": n, "name": n, "countryCode": code, "fixed": False,
+             "global": g, "counties": None if g else [f"{code}-XX"], "launchYear": None,
+             "types": ["Public"]} for d, n, g in holidays]
