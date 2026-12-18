@@ -11,16 +11,22 @@ resort's markets, else 50 if any market has a national public holiday that
 week, else 0. Run load_resorts.py first.
 """
 import csv
+import sqlite3
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 
-from weeks import holiday_window
+from scrape import HEADERS
+from score import crowd_score, interest_score
+from weeks import baseline_window, holiday_window, snow_window, week_start
 
 DB_PATH = Path(__file__).with_name("ski.db")
 PEAKS_CSV = Path(__file__).with_name("data") / "peak_periods.csv"
 NAGER = "https://date.nager.at/api/v3/PublicHolidays/{year}/{code}"
+PAGEVIEWS = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+             "en.wikipedia/all-access/user/{title}/daily/{start}/{end}")
 
 
 def read_peaks(path: Path = PEAKS_CSV) -> list[dict]:
@@ -78,3 +84,56 @@ def holiday_pressure(markets: list[str], peaks: list[dict],
     if pub:
         return 50, "public holiday: " + _group(pub, markets)
     return 0, ""
+
+
+def views(title: str, start: date, end: date):
+    """Total English Wikipedia views (people, not bots) from start to end inclusive."""
+    url = PAGEVIEWS.format(title=quote(title.replace(" ", "_"), safe=""),
+                           start=start.strftime("%Y%m%d"), end=end.strftime("%Y%m%d"))
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
+        return sum(item["views"] for item in resp.json()["items"])
+    except (requests.RequestException, ValueError, KeyError, TypeError) as err:
+        print(f"Warning: no pageviews for {title}: {err}")
+        return None
+
+
+def main(ws: date, db: Path = DB_PATH) -> int:
+    with sqlite3.connect(db) as con:
+        con.row_factory = sqlite3.Row
+        resorts = [dict(r) for r in con.execute("SELECT * FROM resorts")]
+    peaks = read_peaks()
+    years = holiday_years(ws)
+    cache: dict = {}
+    rows, no_views = [], []
+    for r in resorts:
+        markets = r["markets"].split(";")
+        public = {m: public_holidays(m, years, cache) for m in markets}
+        holiday, reason = holiday_pressure(markets, peaks, public, ws)
+        v7 = views(r["wiki_title"], *snow_window(ws))
+        total = views(r["wiki_title"], *baseline_window(ws))
+        baseline = None if total is None else total / 5
+        interest = interest_score(v7, baseline)
+        if not v7:
+            no_views.append(r["resort"])
+        rows.append((ws.isoformat(), r["resort"], holiday, reason, v7, baseline,
+                     interest, crowd_score(holiday, interest)))
+    with sqlite3.connect(db) as con:
+        con.execute(
+            """CREATE TABLE IF NOT EXISTS weekly_crowd (week_start TEXT, resort TEXT,
+                   holiday_score INTEGER, holiday_reason TEXT, views_7d INTEGER,
+                   views_baseline REAL, interest_score REAL, crowd_score REAL,
+                   PRIMARY KEY (week_start, resort))"""
+        )
+        con.executemany("INSERT OR REPLACE INTO weekly_crowd VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    if no_views:
+        print(f"Warning: no pageviews for {', '.join(no_views)}; "
+              "check wiki_title in data/resorts.csv")
+    n = sum(1 for row in rows if row[7] is not None)
+    print(f"Crowds: {n}/{len(rows)} resorts with data for week {ws}")
+    return n
+
+
+if __name__ == "__main__":
+    main(week_start(date.today()))
